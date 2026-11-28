@@ -10,14 +10,27 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.nio.charset.StandardCharsets;
 
 public class NominatimService {
-    private static final String ENDPOINT = "https://nominatim.openstreetmap.org/search";
+    public static final String ENDPOINT = "https://nominatim.openstreetmap.org/search";
     private final HttpClient httpClient;
+    private final String endpoint;
 
     public NominatimService() {
-        httpClient = HttpClient.newHttpClient();
+        this(HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .build(), ENDPOINT);
+    }
+
+    NominatimService(HttpClient httpClient, String endpoint) {
+        this.httpClient = httpClient;
+        this.endpoint = endpoint;
+    }
+
+    public NominatimService(HttpClient httpClient) {
+        this(httpClient, ENDPOINT);
     }
 
     public LookupResult lookup(String address) {
@@ -27,8 +40,10 @@ public class NominatimService {
         try {
             String query = URLEncoder.encode(address, StandardCharsets.UTF_8);
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(ENDPOINT + "?q=" + query + "&format=json&limit=1"))
+                    .uri(URI.create(endpoint + "?q=" + query + "&format=json&limit=1"))
                     .header("User-Agent", "CommunityWasteManager/1.0 student-project")
+                    .header("Accept", "application/json")
+                    .timeout(Duration.ofSeconds(15))
                     .GET()
                     .build();
 
@@ -40,7 +55,8 @@ public class NominatimService {
                 return LookupResult.success(first.get("display_name").getAsString());
             }
             if (response.statusCode() == 404) return LookupResult.notFound();
-            return LookupResult.unavailable();
+            if (response.statusCode() >= 500) return LookupResult.serverError(response.statusCode());
+            return LookupResult.unavailable(response.statusCode());
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             return LookupResult.unavailable();
@@ -49,9 +65,17 @@ public class NominatimService {
         }
     }
 
-    public record LookupResult(boolean found, boolean serviceAvailable, String displayName) {
-        public static LookupResult success(String name) { return new LookupResult(true, true, name); }
-        public static LookupResult notFound() { return new LookupResult(false, true, ""); }
-        public static LookupResult unavailable() { return new LookupResult(false, false, ""); }
+    public record LookupResult(boolean found, boolean serviceAvailable, String displayName, int statusCode) {
+        public static LookupResult success(String name) { return new LookupResult(true, true, name, 200); }
+        public static LookupResult notFound() { return new LookupResult(false, true, "", 404); }
+        public static LookupResult unavailable() { return unavailable(503); }
+        public static LookupResult unavailable(int statusCode) { return new LookupResult(false, false, "", statusCode); }
+        public static LookupResult serverError(int statusCode) { return new LookupResult(false, false, "", statusCode); }
+
+        public String userMessage() {
+            if (found()) return "Address verified successfully.";
+            if (statusCode() == 404) return "Address not found. Please check the address and try again.";
+            return "Address verification is temporarily unavailable. Your request was saved and can be verified later.";
+        }
     }
 }
