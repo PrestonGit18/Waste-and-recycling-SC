@@ -34,11 +34,16 @@ public final class PickupRequestController {
             NominatimService.LookupResult location = nominatimService.lookup(request.getAddress());
             int points = rewardStrategy.calculatePoints(request.getMaterialType());
             if (location.found()) {
-                view.showSuccess("Request created.\nLocation: " + location.displayName() + "\nReward points: " + points);
+                String status = "Last request verified: " + location.displayName();
+                view.updateDashboard(points, status);
+                view.showSuccess("Request created and address verified.\nVerified location: "
+                        + location.displayName() + "\nReward points earned: " + points);
             } else if (location.serviceAvailable()) {
-                view.showError("Address not found. Please check the address and try again.");
+                view.showError(location.userMessage());
             } else {
-                view.showSuccess("Request saved for later address verification.\nReward points: " + points);
+                view.updateDashboard(points, "Last request saved; address verification is pending.");
+                view.showSuccess("Request saved successfully.\n" + location.userMessage()
+                        + "\nReward points earned: " + points);
             }
         } catch (RuntimeException exception) {
             view.showError(exception.getMessage() == null ? "Please check the entered information." : exception.getMessage());
