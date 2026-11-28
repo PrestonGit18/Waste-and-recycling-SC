@@ -10,12 +10,13 @@ import javax.swing.JPanel;
 
 /** A two-column form with accessible labels and shared validation feedback. */
 final class PickupForm extends JPanel {
+    private static final int AUTO_ROWS = 0;
     private static final int COLUMNS = 2;
     private static final int GAP = 6;
     private final Consumer<String> feedback;
 
     PickupForm(Consumer<String> feedback) {
-        super(new GridLayout(0, COLUMNS, GAP, GAP));
+        super(new GridLayout(AUTO_ROWS, COLUMNS, GAP, GAP));
         this.feedback = feedback;
     }
 
@@ -42,6 +43,7 @@ final class PickupForm extends JPanel {
 
     @FunctionalInterface
     interface Task {
+        /** Performs the form action and propagates a storage or lookup error. */
         void run() throws IOException;
     }
 }
