@@ -18,6 +18,8 @@ public final class PickupRequestView extends JFrame {
     private final JTextField pickupDateField = new JTextField("2026-12-01");
     private final JLabel resultTitle = new JLabel("", SwingConstants.CENTER);
     private final JTextArea resultDetails = new JTextArea();
+    private final JLabel dashboardPoints = new JLabel("Reward points: 0", SwingConstants.CENTER);
+    private final JLabel dashboardStatus = new JLabel("No pickup request submitted yet.", SwingConstants.CENTER);
     private final JButton submitButton = new JButton("Submit Pickup Request");
 
     public PickupRequestView() {
@@ -40,6 +42,9 @@ public final class PickupRequestView extends JFrame {
         JLabel intro = new JLabel("<html><center>Schedule a waste pickup and earn reward points<br>"
                 + "for responsible recycling.</center></html>", SwingConstants.CENTER);
         intro.setFont(new Font("SansSerif", Font.PLAIN, 16));
+        dashboardPoints.setFont(new Font("SansSerif", Font.BOLD, 18));
+        dashboardPoints.setForeground(new Color(46, 125, 50));
+        dashboardStatus.setFont(new Font("SansSerif", Font.PLAIN, 14));
         JButton start = new JButton("Create Pickup Request");
         start.setFont(new Font("SansSerif", Font.BOLD, 16));
         start.addActionListener(e -> cards.show(screens, FORM));
@@ -53,6 +58,10 @@ public final class PickupRequestView extends JFrame {
         content.add(title);
         content.add(Box.createVerticalStrut(18));
         content.add(intro);
+        content.add(Box.createVerticalStrut(22));
+        content.add(dashboardPoints);
+        content.add(Box.createVerticalStrut(8));
+        content.add(dashboardStatus);
         content.add(Box.createVerticalStrut(30));
         content.add(start);
         panel.add(content, BorderLayout.CENTER);
@@ -126,6 +135,11 @@ public final class PickupRequestView extends JFrame {
     public String pickupDate() { return pickupDateField.getText().trim(); }
 
     public void setSubmitAction(ActionListener listener) { submitButton.addActionListener(listener); }
+
+    public void updateDashboard(int points, String status) {
+        dashboardPoints.setText("Reward points: " + points);
+        dashboardStatus.setText(status);
+    }
 
     public void showSuccess(String message) {
         showResult("Pickup Request Submitted", message, new Color(27, 94, 32));
