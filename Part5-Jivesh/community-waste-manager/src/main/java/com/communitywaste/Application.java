@@ -1,19 +1,15 @@
 package com.communitywaste;
 
-import com.communitywaste.controller.PickupRequestController;
-import com.communitywaste.service.NominatimService;
-import com.communitywaste.view.PickupRequestView;
+import my.subangjaya.recycling.Part5Application;
 
-import javax.swing.*;
-
+/**
+ * Keeps the original Part 5 launch class while opening the integrated Part 4 and Part 5 app.
+ * The existing Part 5 MVC classes remain available in the project.
+ */
 public final class Application {
     private Application() { }
 
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> {
-            PickupRequestView view = new PickupRequestView();
-            new PickupRequestController(view, new NominatimService());
-            view.setVisible(true);
-        });
+        Part5Application.main(args);
     }
 }
