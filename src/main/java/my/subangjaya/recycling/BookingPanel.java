@@ -13,12 +13,12 @@ final class BookingPanel extends JPanel {
     private final JTextField address = new JTextField();
     private final JTextField notes = new JTextField();
     private final JComboBox<Material> material = new JComboBox<>(Material.values());
-    private final PickupService service;
+    private final BookingController controller;
     private final Consumer<String> feedback;
 
-    BookingPanel(PickupService service, AddressLookup lookup, Consumer<String> feedback) {
+    BookingPanel(BookingController controller, AddressLookup lookup, Consumer<String> feedback) {
         super(new BorderLayout());
-        this.service = service;
+        this.controller = controller;
         this.feedback = feedback;
         var form = new PickupForm(feedback);
         form.field("Resident ID", resident);
@@ -26,16 +26,14 @@ final class BookingPanel extends JPanel {
         form.field("Material or bulky item", material);
         form.field("Collection notes (optional)", notes);
         form.action("Book pickup", this::book);
-        form.action("Show my points", () -> feedback.accept("Points balance: " + service.balance(resident.getText())));
+        form.action("Show my points", () -> feedback.accept("Points balance: " + controller.balance(resident.getText())));
         add(form, BorderLayout.NORTH);
         add(new LandmarkPanel(lookup, address::setText, feedback), BorderLayout.SOUTH);
     }
 
     private void book() throws IOException {
-        var request = PickupRequest.builder(resident.getText(), address.getText(), (Material) material.getSelectedItem())
-                .notes(notes.getText())
-                .build();
-        var id = service.book(request);
+        var id = controller.book(resident.getText(), address.getText(),
+                (Material) material.getSelectedItem(), notes.getText());
         feedback.accept("Booked pickup " + id);
         notes.setText("");
     }

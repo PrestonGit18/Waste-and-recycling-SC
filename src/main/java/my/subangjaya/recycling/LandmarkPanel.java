@@ -1,7 +1,6 @@
 package my.subangjaya.recycling;
 
 import java.awt.BorderLayout;
-import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
@@ -17,6 +16,7 @@ final class LandmarkPanel extends JPanel {
     private final JButton search = new JButton("Find public place");
     private final JButton use = new JButton("Use result as address");
     private final JLabel result = new JLabel(" ");
+    private final JLabel response = new JLabel(" ");
     private final AddressLookup lookup;
     private final Consumer<String> feedback;
 
@@ -33,17 +33,23 @@ final class LandmarkPanel extends JPanel {
         use.addActionListener(event -> useAddress.accept(result.getText()));
         search.addActionListener(event -> search());
         add(form, BorderLayout.NORTH);
-        add(result, BorderLayout.CENTER);
+        var answer = new JPanel(new java.awt.GridLayout(0, 1));
+        result.putClientProperty("html.disable", true);
+        answer.add(response);
+        answer.add(result);
+        add(answer, BorderLayout.CENTER);
         add(new JLabel("Map data © OpenStreetMap contributors · openstreetmap.org/copyright"), BorderLayout.SOUTH);
     }
 
     private void search() {
         String place = query.getText();
+        response.setText("Searching…");
+        result.setText(" ");
         search.setEnabled(false);
         use.setEnabled(false);
-        new SwingWorker<Optional<String>, Void>() {
+        new SwingWorker<AddressLookup.Result, Void>() {
             @Override
-            protected Optional<String> doInBackground() throws Exception {
+            protected AddressLookup.Result doInBackground() throws Exception {
                 return lookup.search(place);
             }
 
@@ -54,15 +60,26 @@ final class LandmarkPanel extends JPanel {
         }.execute();
     }
 
-    private void display(SwingWorker<Optional<String>, Void> worker) {
+    private void showResult(AddressLookup.Result answer) {
+        String origin = answer.cached() ? "Cached result from this session" : "Nominatim search";
+        response.setText(origin + " · HTTP " + answer.status()
+                + (answer.displayName().isPresent() ? " · display_name" : " · no matches"));
+        result.setText(answer.displayName().orElse("No matching public place. Enter the collection address above."));
+        use.setEnabled(answer.displayName().isPresent());
+        feedback.accept(answer.cached() ? "Showing the last result for this search." : "Address search complete.");
+    }
+
+    private void display(SwingWorker<AddressLookup.Result, Void> worker) {
         search.setEnabled(true);
         try {
-            Optional<String> match = worker.get();
-            result.setText(match.orElse("No matching public place. Enter the collection address above."));
-            use.setEnabled(match.isPresent());
+            showResult(worker.get());
         } catch (ExecutionException failure) {
             result.setText(" ");
-            feedback.accept(failure.getCause().getMessage());
+            response.setText("Lookup unsuccessful");
+            var cause = failure.getCause();
+            String message = cause instanceof java.io.IOException || cause instanceof IllegalArgumentException
+                    ? cause.getMessage() : "Address lookup is unavailable. Enter the address manually.";
+            feedback.accept(message);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }

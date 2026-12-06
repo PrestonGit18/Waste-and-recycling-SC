@@ -31,7 +31,7 @@ final class CollectionPanel extends JPanel {
     private final Consumer<String> feedback;
     private List<Pickup> rows = List.of();
 
-    CollectionPanel(PickupService service, Consumer<String> feedback) {
+    CollectionPanel(PickupService service, Consumer<String> feedback, Consumer<Pickup> showReceipt) {
         super(new BorderLayout());
         this.service = service;
         this.feedback = feedback;
@@ -40,9 +40,18 @@ final class CollectionPanel extends JPanel {
         form.field("Measured kg (bulky items may be 0)", weight);
         form.action("Complete selected pickup", this::complete);
         form.action("Refresh records", this::refresh);
+        form.action("View receipt", () -> viewReceipt(showReceipt));
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         add(new JScrollPane(table), BorderLayout.CENTER);
         add(form, BorderLayout.SOUTH);
+    }
+
+    private void viewReceipt(Consumer<Pickup> showReceipt) {
+        var pickup = selectedPickup("Select a completed pickup to view its receipt.");
+        if (pickup.pending()) {
+            throw new IllegalStateException("Complete this pickup before viewing its receipt.");
+        }
+        showReceipt.accept(pickup);
     }
 
     void refresh() throws IOException {
@@ -61,14 +70,25 @@ final class CollectionPanel extends JPanel {
     }
 
     private void complete() throws IOException {
-        int selected = table.getSelectedRow();
-        if (selected < 0) {
-            throw new IllegalArgumentException("Select a pickup to complete.");
-        }
-        var pickup = rows.get(table.convertRowIndexToModel(selected));
+        var pickup = selectedPickup("Select a pickup to complete.");
         service.complete(pickup.id(), collector.getText(), measuredWeight());
         refresh();
+        for (int row = 0; row < rows.size(); row++) {
+            if (rows.get(row).id().equals(pickup.id())) {
+                int viewRow = table.convertRowIndexToView(row);
+                table.setRowSelectionInterval(viewRow, viewRow);
+                break;
+            }
+        }
         feedback.accept("Collection recorded for " + pickup.request().resident() + ".");
+    }
+
+    private Pickup selectedPickup(String prompt) {
+        int row = table.getSelectedRow();
+        if (row < 0) {
+            throw new IllegalArgumentException(prompt);
+        }
+        return rows.get(table.convertRowIndexToModel(row));
     }
 
     private BigDecimal measuredWeight() {

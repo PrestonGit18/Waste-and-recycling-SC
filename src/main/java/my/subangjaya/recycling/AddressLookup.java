@@ -25,7 +25,7 @@ final class AddressLookup {
     private static final Duration TIMEOUT = Duration.ofSeconds(8);
     private static final String USER_AGENT = "CommunityRecycling/1.0 (+https://github.com/PrestonGit18/Waste-and-recycling-SC)";
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
-    private final Map<String, Optional<String>> cache = new HashMap<>();
+    private final Map<String, Result> cache = new HashMap<>();
     private final Gson gson = new Gson();
     private final URI endpoint;
     private final Clock clock;
@@ -36,24 +36,48 @@ final class AddressLookup {
         this.clock = clock;
     }
 
-    synchronized Optional<String> search(String place) throws IOException, InterruptedException {
+    synchronized Result search(String place) throws IOException, InterruptedException {
         String query = PickupRequest.required(place, "Public street or landmark");
         String key = query.toLowerCase(Locale.ROOT);
         if (cache.containsKey(key)) {
-            return cache.get(key);
+            return cache.get(key).fromCache();
         }
         Instant now = clock.instant();
         if (now.isBefore(nextSearch)) {
             throw new IOException("Please wait a second before searching again.");
         }
         nextSearch = now.plus(MIN_INTERVAL);
-        var response = client.send(request(query), HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() != java.net.HttpURLConnection.HTTP_OK) {
-            throw new IOException("Address lookup returned HTTP " + response.statusCode() + ".");
+        var response = fetch(query);
+        int status = response.statusCode();
+        if (status / 100 != 2) {
+            throw new IOException(errorMessage(status));
         }
-        var match = firstMatch(response.body());
-        cache.put(key, match);
-        return match;
+        var result = new Result(status, firstMatch(response.body()), false);
+        cache.put(key, result);
+        return result;
+    }
+
+    private HttpResponse<String> fetch(String query) throws IOException, InterruptedException {
+        try {
+            return client.send(request(query), HttpResponse.BodyHandlers.ofString());
+        } catch (IOException offline) {
+            throw new IOException("Cannot reach address lookup. Enter the collection address manually.", offline);
+        }
+    }
+
+    private static String errorMessage(int status) {
+        String action = switch (status) {
+            case 404 -> "Place not found. Check the name or enter the address manually.";
+            case 429 -> "Too many searches. Please try again later or enter the address manually.";
+            default -> "Address lookup is temporarily unavailable. Enter the collection address manually.";
+        };
+        return "HTTP " + status + " — " + action;
+    }
+
+    record Result(int status, Optional<String> displayName, boolean cached) {
+        Result fromCache() {
+            return new Result(status, displayName, true);
+        }
     }
 
     private HttpRequest request(String query) {
@@ -68,7 +92,13 @@ final class AddressLookup {
             if (matches == null) {
                 throw new IOException("Address lookup returned an empty response.");
             }
-            return java.util.Arrays.stream(matches).findFirst().map(Match::displayName);
+            if (matches.length == 0) {
+                return Optional.empty();
+            }
+            if (matches[0] == null || matches[0].displayName() == null || matches[0].displayName().isBlank()) {
+                throw new IOException("Address lookup returned an unreadable result. Enter the address manually.");
+            }
+            return Optional.of(matches[0].displayName());
         } catch (JsonParseException | NullPointerException invalid) {
             throw new IOException("Address lookup returned an unreadable result.", invalid);
         }

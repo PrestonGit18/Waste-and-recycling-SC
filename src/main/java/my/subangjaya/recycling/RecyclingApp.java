@@ -46,20 +46,33 @@ public final class RecyclingApp {
 
     static JPanel content(PickupService service, AddressLookup lookup) {
         var status = new JLabel("Ready");
-        var collections = new CollectionPanel(service, status::setText);
-        var tabs = new JTabbedPane();
-        tabs.addTab("Resident", new BookingPanel(service, lookup, status::setText));
-        tabs.addTab("Collection records", collections);
-        tabs.addChangeListener(event -> {
-            if (tabs.getSelectedComponent() == collections) {
-                refresh(collections, status);
-            }
-        });
+        var tabs = screens(service, lookup, status);
         var panel = new JPanel(new BorderLayout());
         panel.setBorder(BorderFactory.createEmptyBorder(MARGIN, MARGIN, MARGIN, MARGIN));
         panel.add(tabs, BorderLayout.CENTER);
         panel.add(status, BorderLayout.SOUTH);
         return panel;
+    }
+
+    private static JTabbedPane screens(PickupService service, AddressLookup lookup, JLabel status) {
+        var tabs = new JTabbedPane();
+        var receipt = new ReceiptPanel(() -> tabs.setSelectedIndex(tabs.indexOfTab("Collection records")));
+        var collections = new CollectionPanel(service, status::setText, pickup -> {
+            receipt.display(pickup);
+            tabs.setEnabledAt(tabs.indexOfComponent(receipt), true);
+            tabs.setSelectedComponent(receipt);
+            status.setText("Receipt for booking " + pickup.id());
+        });
+        tabs.addTab("Resident", new BookingPanel(new BookingController(service), lookup, status::setText));
+        tabs.addTab("Collection records", collections);
+        tabs.addTab("Receipt", receipt);
+        tabs.setEnabledAt(tabs.indexOfComponent(receipt), false);
+        tabs.addChangeListener(event -> {
+            if (tabs.getSelectedComponent() == collections) {
+                refresh(collections, status);
+            }
+        });
+        return tabs;
     }
 
     private static void refresh(CollectionPanel collections, JLabel status) {
