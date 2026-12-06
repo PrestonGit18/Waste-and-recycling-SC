@@ -1,7 +1,6 @@
 package my.subangjaya.recycling;
 
 import java.awt.BorderLayout;
-import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
@@ -19,6 +18,7 @@ final class LandmarkPanel extends JPanel {
     private final JLabel result = new JLabel(" ");
     private final AddressLookup lookup;
     private final Consumer<String> feedback;
+    private String selectedAddress;
 
     LandmarkPanel(AddressLookup lookup, Consumer<String> useAddress, Consumer<String> feedback) {
         super(new BorderLayout());
@@ -30,7 +30,11 @@ final class LandmarkPanel extends JPanel {
         form.add(search);
         form.add(use);
         use.setEnabled(false);
-        use.addActionListener(event -> useAddress.accept(result.getText()));
+        use.addActionListener(event -> {
+            if (selectedAddress != null) {
+                useAddress.accept(selectedAddress);
+            }
+        });
         search.addActionListener(event -> search());
         add(form, BorderLayout.NORTH);
         add(result, BorderLayout.CENTER);
@@ -41,10 +45,12 @@ final class LandmarkPanel extends JPanel {
         String place = query.getText();
         search.setEnabled(false);
         use.setEnabled(false);
-        new SwingWorker<Optional<String>, Void>() {
+        selectedAddress = null;
+        result.setText("Searching OpenStreetMap...");
+        new SwingWorker<AddressLookup.LookupResult, Void>() {
             @Override
-            protected Optional<String> doInBackground() throws Exception {
-                return lookup.search(place);
+            protected AddressLookup.LookupResult doInBackground() throws Exception {
+                return lookup.lookup(place);
             }
 
             @Override
@@ -54,15 +60,18 @@ final class LandmarkPanel extends JPanel {
         }.execute();
     }
 
-    private void display(SwingWorker<Optional<String>, Void> worker) {
+    private void display(SwingWorker<AddressLookup.LookupResult, Void> worker) {
         search.setEnabled(true);
         try {
-            Optional<String> match = worker.get();
-            result.setText(match.orElse("No matching public place. Enter the collection address above."));
-            use.setEnabled(match.isPresent());
+            AddressLookup.LookupResult lookupResult = worker.get();
+            result.setText(lookupResult.message());
+            selectedAddress = lookupResult.canUseAsAddress()
+                    ? lookupResult.displayName().orElseThrow() : null;
+            use.setEnabled(selectedAddress != null);
+            feedback.accept(lookupResult.message());
         } catch (ExecutionException failure) {
-            result.setText(" ");
-            feedback.accept(failure.getCause().getMessage());
+            result.setText("Address lookup could not be completed. Enter the collection address manually.");
+            feedback.accept(result.getText());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
