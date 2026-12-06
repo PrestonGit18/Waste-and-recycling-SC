@@ -33,7 +33,7 @@ class Part5IntegrationTest {
 
     @Test void successConnectsLookupToPart4Booking() throws Exception {
         respondWith(200, "[{" + (char)34 + "display_name" + (char)34 + ":" + (char)34
-                + "Subang Jaya, Selangor, Malaysia" + (char)34 + "]");
+                + "Subang Jaya, Selangor, Malaysia" + (char)34 + "}]");
         controller = new Part5Controller(service, lookup());
         var result = controller.findPublicPlace("Subang Jaya");
         var id = controller.bookPickup("R-101", "Subang Jaya", Material.PAPER, "Leave at guardhouse");
